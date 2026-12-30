@@ -1,0 +1,84 @@
+{
+  "info": {
+    "_postman_id": "74b3a23f-ae49-44a6-ae08-762dca997ba7",
+    "name": "Food-Delivery-Platform",
+    "description": "PaymentService HTTP API. Select the local environment before running requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "PaymentService",
+      "item": [
+        {
+          "name": "Initiate payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Idempotency-Key", "value": "{{idempotency_key}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"userId\": \"{{user_id}}\",\n  \"amount\": 29.99,\n  \"currency\": \"USD\",\n  \"paymentMethod\": \"CARD\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{payment_service_url}}/v1/payments"
+          },
+          "response": [{ "name": "Created - 201", "status": "Created", "code": 201, "_postman_previewlanguage": "json", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": "{\n  \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n  \"orderId\": \"11111111-1111-4111-8111-111111111111\",\n  \"userId\": \"22222222-2222-4222-8222-222222222222\",\n  \"amount\": 29.99,\n  \"currency\": \"USD\",\n  \"paymentMethod\": \"CARD\",\n  \"status\": \"PROCESSING\",\n  \"gatewayTransactionId\": \"mock-postman-payment-001\",\n  \"createdAt\": \"2026-12-30T00:00:00Z\",\n  \"updatedAt\": \"2026-12-30T00:00:00Z\"\n}" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Created or replayed payment', () => pm.expect(pm.response.code).to.be.oneOf([201]));", "pm.test('Has payment ID and status', () => { const body = pm.response.json(); pm.expect(body.paymentId).to.be.a('string'); pm.expect(body.status).to.be.a('string'); });", "if (pm.response.code === 201) { const body = pm.response.json(); pm.environment.set('payment_id', body.paymentId); if (body.gatewayTransactionId) pm.environment.set('gateway_transaction_id', body.gatewayTransactionId); }"] } }]
+        },
+        {
+          "name": "Get payment",
+          "request": { "method": "GET", "url": "{{payment_service_url}}/v1/payments/{{payment_id}}" },
+          "response": [{ "name": "OK - 200", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "body": "{\n  \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n  \"orderId\": \"11111111-1111-4111-8111-111111111111\",\n  \"userId\": \"22222222-2222-4222-8222-222222222222\",\n  \"amount\": 29.99,\n  \"currency\": \"USD\",\n  \"paymentMethod\": \"CARD\",\n  \"status\": \"PROCESSING\",\n  \"gatewayTransactionId\": \"mock-postman-payment-001\",\n  \"createdAt\": \"2026-12-30T00:00:00Z\",\n  \"updatedAt\": \"2026-12-30T00:00:00Z\"\n}" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Payment details returned', () => pm.response.to.have.status(200));", "pm.test('Payment ID matches', () => pm.expect(pm.response.json().paymentId).to.eql(pm.environment.get('payment_id')));"] } }]
+        },
+        {
+          "name": "Get payment by order",
+          "request": { "method": "GET", "url": "{{payment_service_url}}/v1/payments/order/{{order_id}}" },
+          "response": [{ "name": "OK - 200", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "body": "{\n  \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n  \"orderId\": \"11111111-1111-4111-8111-111111111111\",\n  \"userId\": \"22222222-2222-4222-8222-222222222222\",\n  \"amount\": 29.99,\n  \"currency\": \"USD\",\n  \"paymentMethod\": \"CARD\",\n  \"status\": \"PROCESSING\",\n  \"gatewayTransactionId\": \"mock-postman-payment-001\",\n  \"createdAt\": \"2026-12-30T00:00:00Z\",\n  \"updatedAt\": \"2026-12-30T00:00:00Z\"\n}" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Order payment returned', () => pm.response.to.have.status(200));", "pm.test('Order ID matches', () => pm.expect(pm.response.json().orderId).to.eql(pm.environment.get('order_id')));"] } }]
+        },
+        {
+          "name": "Confirm payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"gatewayTransactionId\": \"{{gateway_transaction_id}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{payment_service_url}}/v1/payments/{{payment_id}}/confirm"
+          },
+          "response": [{ "name": "OK - 200", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "body": "{\n  \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n  \"orderId\": \"11111111-1111-4111-8111-111111111111\",\n  \"userId\": \"22222222-2222-4222-8222-222222222222\",\n  \"amount\": 29.99,\n  \"currency\": \"USD\",\n  \"paymentMethod\": \"CARD\",\n  \"status\": \"SUCCESS\",\n  \"gatewayTransactionId\": \"mock-postman-payment-001\",\n  \"createdAt\": \"2026-12-30T00:00:00Z\",\n  \"updatedAt\": \"2026-12-30T00:00:00Z\"\n}" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Payment confirmation returned', () => pm.response.to.have.status(200));", "pm.test('Payment status is present', () => pm.expect(pm.response.json().status).to.be.a('string'));"] } }]
+        },
+        {
+          "name": "Initiate partial refund",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Idempotency-Key", "value": "{{idempotency_key}}-refund" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 5.00,\n  \"reason\": \"Customer refund request\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{payment_service_url}}/v1/payments/{{payment_id}}/refund"
+          },
+          "response": [{ "name": "Created - 201", "status": "Created", "code": 201, "_postman_previewlanguage": "json", "body": "{\n  \"refundId\": \"44444444-4444-4444-8444-444444444444\",\n  \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n  \"amount\": 5.00,\n  \"reason\": \"Customer refund request\",\n  \"status\": \"SUCCESS\",\n  \"gatewayRefundId\": \"mock-refund-postman-payment-001-refund\",\n  \"createdAt\": \"2026-12-30T00:00:00Z\",\n  \"updatedAt\": \"2026-12-30T00:00:00Z\"\n}" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Refund created', () => pm.response.to.have.status(201));", "pm.test('Refund amount is returned', () => pm.expect(pm.response.json().amount).to.eql(5));"] } }]
+        },
+        {
+          "name": "Get refund history",
+          "request": { "method": "GET", "url": "{{payment_service_url}}/v1/payments/{{payment_id}}/refunds" },
+          "response": [{ "name": "OK - 200", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "body": "[\n  {\n    \"refundId\": \"44444444-4444-4444-8444-444444444444\",\n    \"paymentId\": \"33333333-3333-4333-8333-333333333333\",\n    \"amount\": 5.00,\n    \"reason\": \"Customer refund request\",\n    \"status\": \"SUCCESS\",\n    \"gatewayRefundId\": \"mock-refund-postman-payment-001-refund\",\n    \"createdAt\": \"2026-12-30T00:00:00Z\",\n    \"updatedAt\": \"2026-12-30T00:00:00Z\"\n  }\n]" }],
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Refund history returned', () => pm.response.to.have.status(200));", "pm.test('History is an array', () => pm.expect(pm.response.json()).to.be.an('array'));"] } }]
+        },
+        {
+          "name": "Payment webhook",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Webhook-Signature", "value": "{{webhook_signature}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"providerEventId\": \"postman-event-001\",\n  \"eventType\": \"payment.succeeded\",\n  \"paymentId\": \"{{payment_id}}\",\n  \"gatewayTransactionId\": \"{{gateway_transaction_id}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{payment_service_url}}/v1/payments/mock"
+          },
+          "response": [{ "name": "OK - 200", "status": "OK", "code": 200, "_postman_previewlanguage": "json", "body": "{\n  \"status\": \"processed\"\n}" }],
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const body = JSON.parse(pm.request.body.raw.replace(/{{(.*?)}}/g, (_, key) => pm.environment.get(key) || ''));", "const canonical = `${body.providerEventId}|${body.eventType}|${body.paymentId}|${body.gatewayTransactionId}`;", "const signature = CryptoJS.HmacSHA256(canonical, pm.environment.get('webhook_secret')).toString(CryptoJS.enc.Hex);", "pm.environment.set('webhook_signature', signature);", "pm.request.headers.upsert({ key: 'X-Webhook-Signature', value: signature });"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Webhook accepted or duplicate', () => pm.expect(pm.response.code).to.be.oneOf([200]));", "pm.test('Webhook result returned', () => pm.expect(pm.response.json().status).to.be.oneOf(['processed', 'duplicate']));"] } }
+          ]
+        }
+      ]
+    }
+  ]
+}
