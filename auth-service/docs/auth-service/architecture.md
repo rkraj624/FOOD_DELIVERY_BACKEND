@@ -10,8 +10,10 @@ flowchart TB
 
     subgraph Security["Spring Security Filter Chain"]
         SFC["SecurityConfig.securityFilterChain"]
-        Decoder["JwtDecoder (NimbusJwtDecoder + RSA Public Key)"]
+        Rate["AuthRateLimitFilter (429)"]
+        Decoder["JwtDecoder (Nimbus + Issuer + Revocation)"]
         Converter["JwtAuthenticationConverter (roles -> ROLE_*)"]
+        Entry["RestAuthenticationEntryPoint / RestAccessDeniedHandler"]
     end
 
     subgraph Web["Controller & Error Handling"]
@@ -23,6 +25,8 @@ flowchart TB
         AuthSvc["AuthService"]
         JwtSvc["JwtService (RS256 Access Tokens)"]
         RefSvc["RefreshTokenService (Opaque Refresh Tokens)"]
+        RevSvc["AccessTokenRevocationService (jti)"]
+        AttemptSvc["LoginAttemptService (Lockout)"]
         Encoder["JwtEncoder (NimbusJwtEncoder + RSA Keypair)"]
         PwdEnc["PasswordEncoder (BCryptPasswordEncoder)"]
     end
@@ -36,13 +40,18 @@ flowchart TB
     end
 
     Client --> SFC
-    SFC -->|"Public: register, login, refresh"| Controller
-    SFC -->|"Protected: me, logout"| Decoder
+    SFC --> Rate
+    Rate -->|"Public: register, login, refresh"| Controller
+    Rate -->|"Protected: me, logout, admin/**"| Decoder
+    Decoder --> RevSvc
     Decoder --> Converter
+    Decoder -.->|"401 / 403 JSON"| Entry
     Converter --> Controller
     Controller -.->|"Exceptions"| Handler
     Controller --> AuthSvc
     AuthSvc --> PwdEnc
+    AuthSvc --> AttemptSvc
+    AuthSvc --> RevSvc
     AuthSvc --> JwtSvc
     AuthSvc --> RefSvc
     JwtSvc --> Encoder
@@ -81,21 +90,37 @@ public class AuthServiceApplication {
 
 | Class | Responsibility | Key Beans / Methods |
 |---|---|---|
-| `RsaKeyProperties` | Binds `rsa.public-key` and `rsa.private-key` PEM files from `application.yml` into `RSAPublicKey` and `RSAPrivateKey` | Java `record` with `@ConfigurationProperties(prefix = "rsa")` |
-| `JwtConfig` | Creates RSA JOSE/JWT encoding, decoding, and claim-to-authority conversion beans | `jwtEncoder`, `jwtDecoder`, `jwtAuthenticationConverter` |
+| `RsaKeyProperties` | Binds `rsa.public-key`, `rsa.private-key`, and `rsa.key-id` (default `auth-key-1`) from `application.yml` | Java `record` with `@ConfigurationProperties(prefix = "rsa")` |
+| `JwtProperties` | Binds `auth.jwt.issuer` and `auth.jwt.audiences` from `application.yml` | Java `record` with `@ConfigurationProperties(prefix = "auth.jwt")` |
+| `RateLimitProperties` | Binds `auth.rate-limit.*` window, request limits, failed-login threshold, and lockout duration | Java `record` with `@ConfigurationProperties(prefix = "auth.rate-limit")` |
+| `JwtConfig` | Creates shared `JWKSet` (with `kid`), RSA `JwtEncoder`, `JwtDecoder` (issuer + `aud` + `jti` revocation validators), and claim-to-authority converter (`JwtClaims.ROLES`) | `jwkSet`, `jwtEncoder`, `jwtDecoder`, `jwtAuthenticationConverter` |
 | `PasswordConfig` | Provides password hashing implementation | `passwordEncoder()` returning `new BCryptPasswordEncoder()` |
-| `SecurityConfig` | Defines stateless HTTP security filter chain, public vs authenticated routes, and OAuth2 Resource Server JWT validation | `securityFilterChain(HttpSecurity)` |
+| `SecurityConfig` | Defines stateless HTTP security filter chain, `@EnableMethodSecurity`, rate-limit filter registration, JSON `401`/`403` handlers, RBAC rule (`/v1/auth/admin/**`), and OAuth2 Resource Server JWT validation | `securityFilterChain(HttpSecurity)`, `authRateLimitFilterRegistration` |
+
+### Security Components (`auth.service.security`)
+
+| Class | Responsibility |
+|---|---|
+| `AuthRateLimitFilter` | Fixed-window per-IP rate limiter on `POST /v1/auth/login`, `/register`, `/refresh` (returns `429` + `Retry-After` + `ErrorResponse` JSON) |
+| `LoginAttemptService` | Tracks consecutive failed logins per email and temporarily locks accounts after `maxFailedLoginAttempts` |
+| `JwtClaims` | Shared claim constants (`ISSUER`, `USER_ID`, `EMAIL`, `ROLES`) and `extractUserId(Jwt)` helper (reads `userId` claim first, falls back to `sub`) |
+| `AccessTokenRevocationService` / `InMemoryAccessTokenRevocationService` / `RedisAccessTokenRevocationService` | Tracks revoked JWT `jti` IDs until natural expiry; toggle via `auth.access-token.revocation.store` (`in-memory` default or `redis`) |
+| `RestAuthenticationEntryPoint` | Writes `401 Unauthorized` + `WWW-Authenticate: Bearer` + `ErrorResponse` JSON for filter-chain auth failures |
+| `RestAccessDeniedHandler` | Writes `403 Forbidden` + `ErrorResponse` JSON for insufficient permissions |
+| `SecurityErrorResponseWriter` | Shared Jackson 3 (`tools.jackson.databind.ObjectMapper`) serializer for filter-chain `ErrorResponse` bodies |
 
 ### Web & Exception Layer (`auth.service.controllers`, `auth.service.exceptions`, `auth.service.dto`)
 
 | Class | Responsibility |
 |---|---|
 | `AuthController` | Exposes `/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/me`; triggers `@Valid` on request DTOs and maps responses to HTTP statuses (`201`, `200`, `204`) |
+| `JwksController` | Exposes public `GET /.well-known/jwks.json` returning only public key parameters (`jwkSet.toPublicJWKSet().toJSONObject()`) |
 | `GlobalExceptionHandler` | Converts domain, validation, JSON-parse, and unexpected exceptions into uniform `ErrorResponse` JSON objects |
 | `AuthException` | Base authentication exception carrying an `HttpStatus` (`401` by default) |
 | `InvalidCredentialsException` | Subclass of `AuthException` (`401 Unauthorized`) |
 | `InvalidTokenException` | Subclass of `AuthException` (`401 Unauthorized`) |
 | `AccountInactiveException` | Subclass of `AuthException` (`403 Forbidden`) |
+| `TooManyRequestsException` | Subclass of `AuthException` (`429 Too Many Requests` for brute-force account lockout) |
 | `UserAlreadyExistsException` | Duplicate registration email (`409 Conflict`) |
 | `ResourceNotFoundException` | Missing user lookup (`404 Not Found`) |
 
@@ -144,7 +169,7 @@ classDiagram
         +register(RegisterRequest) UserResponse
         +login(LoginRequest) AuthResponse
         +refresh(RefreshTokenRequest) AuthResponse
-        +logout(RefreshTokenRequest) void
+        +logout(Jwt, RefreshTokenRequest) void
         +getCurrentUser(Jwt) UserResponse
     }
 

@@ -1,0 +1,24 @@
+package com.fooddelivery.menu.dto.response;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.time.Instant;
+import java.util.Map;
+
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record ErrorResponse(
+        Instant timestamp,
+        int status,
+        String errorCode,
+        String message,
+        String path,
+        Map<String, String> fieldErrors
+) {
+    public static ErrorResponse of(int status, String errorCode, String message, String path) {
+        return new ErrorResponse(Instant.now(), status, errorCode, message, path, null);
+    }
+
+    public static ErrorResponse validation(int status, String errorCode, String message, String path, Map<String, String> fieldErrors) {
+        return new ErrorResponse(Instant.now(), status, errorCode, message, path, fieldErrors);
+    }
+}

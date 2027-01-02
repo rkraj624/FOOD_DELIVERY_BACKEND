@@ -38,8 +38,9 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody RefreshTokenRequest request) {
-        authService.logout(request);
+        authService.logout(jwt, request);
         return ResponseEntity.noContent().build();
     }
 

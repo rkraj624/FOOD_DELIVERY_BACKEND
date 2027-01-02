@@ -1,0 +1,15 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+**/local-keys/private.pem
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Build & logs
+**/target/
+*.log

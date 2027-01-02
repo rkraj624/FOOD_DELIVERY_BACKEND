@@ -53,7 +53,7 @@ This document explains *why* AuthService is built the way it is, what security t
 | Format | RS256-signed JWT (self-contained) | 32-byte `SecureRandom` opaque string (Base64URL) |
 | Lifetime | **15 minutes** (`900` seconds) | **7 days** |
 | Stored in DB? | **No** (stateless) | **Yes — SHA-256 hash only** |
-| Immediately revocable? | No (expires after 15 min) | **Yes** (`revoked = true` or `revokeAllByUserId`) |
+| Immediately revocable? | **Yes on logout** via `jti` + `AccessTokenRevocationService` (in-memory; Redis recommended for multi-instance) | **Yes** (`revoked = true` or `revokeAllByUserId`) |
 | Rotation? | Replaced on every refresh | **Rotated on every use** + reuse detection |
 | Sent on every API request? | Yes (`Authorization: Bearer`) | No — only sent to `/v1/auth/refresh` and `/v1/auth/logout` |
 
@@ -75,20 +75,22 @@ This document explains *why* AuthService is built the way it is, what security t
 | Refresh token reuse detection with full-session revocation | `RefreshTokenService.rotateRefreshToken` + `noRollbackFor` |
 | Sensitive fields excluded from `toString()` | `User` (`password`), `RefreshToken` (`user`, `tokenHash`) |
 | Generic `500` error response (no stack traces leaked) | `GlobalExceptionHandler.handleGenericException` |
+| Consistent `ErrorResponse` JSON on filter-chain `401`/`403`/`429` | `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler`, `AuthRateLimitFilter` |
+| Per-IP rate limiting & per-email failed-login lockout | `AuthRateLimitFilter`, `LoginAttemptService`, `RateLimitProperties` |
+| Instant access-token revocation on logout (`jti`) | `JwtService`, `AccessTokenRevocationService`, `JwtConfig.jwtDecoder` |
+| Method-level & route-level RBAC enabled | `SecurityConfig` (`@EnableMethodSecurity`, `/v1/auth/admin/**`) |
+| JDK 25 Surefire Mockito `-javaagent` configured | `pom.xml` (`maven-dependency-plugin:properties` + `maven-surefire-plugin`) |
 | Bean Validation on all request DTOs | `RegisterRequest`, `LoginRequest`, `RefreshTokenRequest` |
 | Explicit `@Transactional` boundaries | `AuthService`, `RefreshTokenService` |
 
-## 7. Security Trade-Offs & Recommended Production Improvements (Not Currently Implemented)
+## 7. Security Trade-Offs & Remaining Operational Actions
 
-1. **Secrets & keys in repository:** `application.yml` currently stores local DB credentials (`root`/`root`) and references `classpath:keys/private.pem`. **Production action:** inject secrets and RSA keys via environment variables or a secrets manager (Vault / AWS Secrets Manager / Kubernetes Secrets). Never commit production private keys to Git.
-2. **Dev SQL logging (`p6spy`) & ANSI console colors:** Currently enabled in the default `application.yml`. Because `p6spy` prints inline query values (emails, password hashes, token hashes), **move `p6spy` and color logging to an `application-dev.yml` profile** and keep it disabled in production.
-3. **Hibernate `ddl-auto: update`:** Convenient locally, risky in production. **Production action:** set `ddl-auto: validate` so Flyway exclusively controls schema changes.
-4. **Key rotation / `kid` / JWKS:** `JwtService` does not yet include a `kid` header or expose a JWKS endpoint.
-5. **Rate limiting / brute-force protection:** No request throttling or account lockout currently exists on `/login`, `/register`, or `/refresh`.
-6. **Filter-chain error JSON:** Missing/invalid JWT errors on `/me` and `/logout` bypass `GlobalExceptionHandler`; add custom `AuthenticationEntryPoint` and `AccessDeniedHandler` for consistent `ErrorResponse` JSON.
-7. **Logout access-token gap:** A logged-out access token stays valid for up to 15 minutes. If instant revocation is required for high-risk actions, pair short TTLs with a Redis revocation list or token-version claim.
-8. **Role-based route enforcement:** `JwtAuthenticationConverter` populates `ROLE_*` authorities, but `SecurityConfig` currently only enforces `.authenticated()`. Add `hasRole(...)` / `@PreAuthorize` when role-restricted endpoints are introduced.
-9. **Test suite JDK 25 note:** `RefreshTokenServiceTest` and `AuthServiceTest` pass (`18/18`) with Mockito's `-javaagent` flag on JDK 25; configuring `argLine` in Surefire ensures plain `./mvnw test` runs cleanly without manual CLI flags.
+1. **Secrets & keys:** `application.yml` is now env-driven (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `RSA_PUBLIC_KEY`, `RSA_PRIVATE_KEY`). Local dev settings live in `application-dev.yml` (`--spring.profiles.active=dev`). **Action required:** generate fresh production RSA keys and scrub the dev `private.pem` from Git history if it was committed.
+2. **Dev SQL logging (`p6spy`) & Hibernate DDL:** `p6spy` and ANSI colors are isolated to `application-dev.yml`; both profiles use `ddl-auto: validate` so Flyway owns schema changes.
+3. **Redis-backed security stores:** Revocation (`REVOCATION_STORE=redis`), rate limiting, and login lockout (`RATE_LIMIT_STORE=redis`) all support Redis; default stays `in-memory` for zero-dependency local dev.
+4. **`X-Forwarded-For` proxy trust:** Disabled by default (`TRUST_FORWARDED_HEADERS=false`). Enable only behind a trusted reverse proxy / API Gateway that strips spoofed headers.
+5. **Key rotation (`kid` / JWKS):** Supported via `rsa.key-id`, `rsa.previous-keys`, and `GET /.well-known/jwks.json`.
+6. **Health checks & DB integration tests:** `SecurityFilterChainIntegrationTest` (`MockMvc`) covers the filter chain, JWKS, `aud`, and revocation; add `spring-boot-starter-actuator` and Testcontainers MySQL/Redis tests for full end-to-end coverage.
 
 ## Related Documentation
 - [jwt-security.md](./jwt-security.md) — RS256 mechanics and Spring Security config

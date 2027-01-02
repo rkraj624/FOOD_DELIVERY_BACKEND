@@ -123,8 +123,10 @@ sequenceDiagram
 | Scenario | Exception / Handler | HTTP Status |
 |---|---|---|
 | Missing/invalid email or blank password | `MethodArgumentNotValidException` | `400 Bad Request` |
-| Unknown email or wrong password | `InvalidCredentialsException` (extends `AuthException`) | `401 Unauthorized` |
+| Unknown email or wrong password | `InvalidCredentialsException` (extends `AuthException`, records failure in `LoginAttemptService`) | `401 Unauthorized` |
+| Account temporarily locked after repeated failures | `TooManyRequestsException` (extends `AuthException`) | `429 Too Many Requests` |
 | Account `INACTIVE` or `BLOCKED` | `AccountInactiveException` (extends `AuthException`) | `403 Forbidden` |
+| Per-IP rate limit exceeded (`POST /login`, `/register`, `/refresh`) | `AuthRateLimitFilter` | `429 Too Many Requests` (`Retry-After`) |
 
 ---
 
@@ -137,14 +139,19 @@ public String generateToken(UUID userId, String email, Collection<String> roles)
     Instant now = Instant.now();
 
     JwtClaimsSet claims = JwtClaimsSet.builder()
-            .issuer("food-delivery-auth")
+            .issuer(jwtProperties.issuer())
+            .audience(jwtProperties.audiences())
+            .id(UUID.randomUUID().toString()) // jti for instant revocation on logout
             .issuedAt(now)
             .expiresAt(now.plusSeconds(ACCESS_TOKEN_EXPIRY_SECONDS)) // 900s (15 min)
             .subject(userId.toString())
-            .claim("email", email)
-            .claim("roles", roles)
+            .claim(JwtClaims.USER_ID, userId.toString())
+            .claim(JwtClaims.EMAIL, email)
+            .claim(JwtClaims.ROLES, roles)
             .build();
-    JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
+    JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
+            .keyId(rsaKeyProperties.keyId())
+            .build();
 
     Jwt encode = jwtEncoder.encode(JwtEncoderParameters.from(header, claims));
     return encode.getTokenValue();
@@ -152,8 +159,8 @@ public String generateToken(UUID userId, String email, Collection<String> roles)
 ```
 
 1. Captures `Instant.now()` for `iat` and adds `15 * 60L` (900 seconds) for `exp`.
-2. Sets standard claims (`iss`, `iat`, `exp`, `sub`) plus custom claims (`email`, `roles` as strings).
-3. Sets JWS header algorithm to `RS256`.
+2. Sets standard claims (`iss`, `aud`, `jti`, `iat`, `exp`, `sub`) plus custom claims (`userId`, `email`, `roles` as strings).
+3. Sets JWS header algorithm to `RS256` with `kid` (`rsa.key-id`).
 4. `NimbusJwtEncoder` signs `<base64url(header)>.<base64url(payload)>` using the **RSA private key** bound in `RsaKeyProperties`.
 5. Returns the compact serialized JWT string.
 
@@ -179,10 +186,10 @@ sequenceDiagram
 
     Client->>Filter: GET /v1/auth/me (Authorization: Bearer <JWT>)
     Filter->>Decoder: decode(token)
-    Note over Decoder: Verifies RS256 signature with RSA public key + exp/nbf timestamps
-    alt Missing, malformed, bad signature, or expired JWT
+    Note over Decoder: Verifies RS256 signature, iss, exp/nbf, and jti not revoked
+    alt Missing, malformed, bad signature, expired, or revoked JWT
         Decoder-->>Filter: JwtException
-        Filter-->>Client: 401 Unauthorized (default BearerTokenAuthenticationEntryPoint)
+        Filter-->>Client: 401 Unauthorized (RestAuthenticationEntryPoint ErrorResponse JSON)
     else Valid JWT
         Decoder-->>Filter: Jwt object
         Filter->>Conv: convert(Jwt)
@@ -191,7 +198,7 @@ sequenceDiagram
         Note over Filter: Populates SecurityContextHolder
         Filter->>Ctrl: me(@AuthenticationPrincipal Jwt jwt)
         Ctrl->>Svc: getCurrentUser(jwt)
-        Svc->>Svc: Parse UUID.fromString(jwt.getSubject())
+        Svc->>Svc: JwtClaims.extractUserId(jwt) (reads userId, falls back to sub)
         Svc->>DB: findById(userId) & findByUserIdWithRole(userId)
         DB-->>Svc: User + roles
         Svc-->>Ctrl: UserResponse
@@ -201,7 +208,8 @@ sequenceDiagram
 
 ### Important behavior note
 Because JWT validation happens inside the **Spring Security filter chain** before dispatching to `AuthController`:
-- Missing, expired, or tampered Bearer tokens are rejected directly by Spring Security's default `BearerTokenAuthenticationEntryPoint` (`401 Unauthorized`), **not** by `GlobalExceptionHandler`.
+- Missing, expired, revoked (`jti`), or tampered Bearer tokens are rejected by `RestAuthenticationEntryPoint` (`401 Unauthorized`) returning the same `ErrorResponse` JSON structure as `GlobalExceptionHandler`.
+- Insufficient role permissions (e.g., non-`ADMIN` calling `/v1/auth/admin/**`) are rejected by `RestAccessDeniedHandler` (`403 Forbidden`) with `ErrorResponse` JSON.
 - Inside `AuthService.getCurrentUser(Jwt)`, AuthService still re-queries the database so the response reflects current user data and roles (and throws `ResourceNotFoundException` → `404` if the user was deleted after the token was issued).
 
 ---
@@ -284,8 +292,9 @@ sequenceDiagram
     alt Invalid or missing JWT
         Filter-->>Client: 401 Unauthorized
     else Valid JWT
-        Filter->>Ctrl: logout(request)
-        Ctrl->>AuthSvc: logout(request)
+        Filter->>Ctrl: logout(jwt, request)
+        Ctrl->>AuthSvc: logout(jwt, request)
+        AuthSvc->>AuthSvc: accessTokenRevocationService.revoke(jwt.jti, jwt.exp)
         AuthSvc->>RefSvc: revokeByRawToken(request.getRefreshToken())
         RefSvc->>RefSvc: tokenHash = SHA-256(rawToken)
         RefSvc->>RefRepo: findByTokenHash(tokenHash)
@@ -301,8 +310,8 @@ sequenceDiagram
 ```
 
 ### Design notes
-- **Idempotent:** Calling logout twice with the same refresh token (or with an unknown token) still returns `204 No Content` and does not leak whether a token existed in the database.
-- **Access token lifetime trade-off:** Because access tokens are stateless JWTs, logout revokes the **refresh token** immediately; an already-issued access token remains cryptographically valid until its 15-minute `exp` expires. (See [security-decisions.md](./security-decisions.md).)
+- **Idempotent & safe retry:** `AuthService.logout(jwt, request)` revokes the refresh token **before** revoking the access token `jti` (so a failed refresh-token revocation never leaves the access token revoked while the refresh token stays active). Calling logout twice with the same refresh token (or an unknown token) returns `204 No Content`.
+- **Instant access-token revocation:** After refresh-token revocation succeeds, the JWT's `jti` is recorded in `AccessTokenRevocationService` until `jwt.getExpiresAt()`, so subsequent requests with that logged-out access token fail immediately in `JwtConfig.jwtDecoder` with `401 Unauthorized`. *(Defaults to in-memory; set `auth.access-token.revocation.store: redis` for multi-instance / cross-service revocation.)*
 
 ## Related Documentation
 - [jwt-security.md](./jwt-security.md) — deep dive into RS256 signing and verification

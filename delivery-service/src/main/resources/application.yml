@@ -1,0 +1,77 @@
+server:
+  port: ${SERVER_PORT:8089}
+  shutdown: graceful
+
+spring:
+  application:
+    name: delivery-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/food_delivery_delivery?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${DELIVERY_KAFKA_GROUP_ID:delivery-service}
+      auto-offset-reset: earliest
+    producer:
+      acks: all
+      retries: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: ${DELIVERY_REDIS_ENABLED:false}
+
+app:
+  security:
+    jwt:
+      jwk-set-uri: ${AUTH_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:classpath:keys/public.pem}
+      issuer: ${JWT_ISSUER:food-delivery-auth}
+      audience: ${JWT_AUDIENCE:food-delivery-api}
+  delivery:
+    restaurant-service-url: ${RESTAURANT_SERVICE_URL:http://localhost:8082}
+    redis-enabled: ${DELIVERY_REDIS_ENABLED:false}
+    kafka-enabled: ${DELIVERY_KAFKA_ENABLED:false}
+    order-topic: ${ORDER_KAFKA_TOPIC:order.events.v1}
+    delivery-topic: ${DELIVERY_KAFKA_TOPIC:delivery.events.v1}
+    location-topic: ${DRIVER_LOCATION_TOPIC:driver.location.updates.v1}
+    initial-radius-km: ${DELIVERY_INITIAL_RADIUS_KM:5.0}
+    expanded-radius-km: ${DELIVERY_EXPANDED_RADIUS_KM:10.0}
+    lock-ttl-seconds: ${DELIVERY_LOCK_TTL_SECONDS:60}
+    offer-timeout-seconds: ${DELIVERY_OFFER_TIMEOUT_SECONDS:30}
+    min-location-delta-meters: ${DELIVERY_MIN_LOCATION_DELTA_METERS:50}
+    average-speed-kmh: ${DELIVERY_AVG_SPEED_KMH:25.0}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

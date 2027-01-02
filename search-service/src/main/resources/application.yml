@@ -1,0 +1,52 @@
+server:
+  port: ${SERVER_PORT:8088}
+  shutdown: graceful
+
+spring:
+  application:
+    name: search-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${SEARCH_KAFKA_GROUP_ID:search-service}
+      auto-offset-reset: earliest
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: ${SEARCH_CACHE_ENABLED:false}
+
+app:
+  security:
+    jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8085/.well-known/jwks.json}
+    issuer: ${JWT_ISSUER:food-delivery-auth}
+    audience: ${JWT_AUDIENCE:food-delivery-api}
+  search:
+    elasticsearch-uri: ${ELASTICSEARCH_URI:http://localhost:9200}
+    index-name: ${ELASTICSEARCH_INDEX:restaurants}
+    cache-enabled: ${SEARCH_CACHE_ENABLED:false}
+    cache-ttl-minutes: ${SEARCH_CACHE_TTL_MINUTES:5}
+    kafka-enabled: ${SEARCH_KAFKA_ENABLED:false}
+    catalog-topic: ${CATALOG_KAFKA_TOPIC:restaurant.catalog.events.v1}
+    restaurant-service-url: ${RESTAURANT_SERVICE_URL:http://localhost:8082}
+    default-radius-km: 5.0
+    max-radius-km: 20.0
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

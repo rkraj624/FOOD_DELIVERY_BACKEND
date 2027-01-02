@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.util.Set;
 
@@ -13,8 +14,10 @@ import java.util.Set;
 @Builder
 public class AuthResponse {
 
+    @ToString.Exclude
     private String accessToken;
 
+    @ToString.Exclude
     private String refreshToken;
 
     @Builder.Default

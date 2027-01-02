@@ -23,7 +23,7 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-mock-webhook-secret}
       PAYMENT_KAFKA_ENABLED: "false"
     ports:
-      - "8080:8080"
+      - "8084:8084"
     depends_on:
       postgres:
         condition: service_healthy

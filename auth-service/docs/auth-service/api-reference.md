@@ -167,7 +167,7 @@ Empty body.
 
 ## 5. Get Current User
 
-Returns the authenticated user's profile and current roles loaded from MySQL using the JWT `sub` claim.
+Returns the authenticated user's profile and current roles loaded from MySQL using the JWT `userId` claim (falling back to `sub` via `JwtClaims.extractUserId`).
 
 - **Method & URL:** `GET /v1/auth/me`
 - **Authentication:** **Required** — `Authorization: Bearer <accessToken>`
@@ -184,7 +184,7 @@ Returns the authenticated user's profile and current roles loaded from MySQL usi
 ```
 
 ### Error Responses
-- `401 Unauthorized` — missing, expired, or invalid Bearer JWT (Spring Security), or missing/non-UUID `sub` claim (`InvalidTokenException`)
+- `401 Unauthorized` — missing, expired, or invalid Bearer JWT (Spring Security), or missing/non-UUID `userId`/`sub` claim (`InvalidTokenException`)
 - `404 Not Found` — `ResourceNotFoundException` (`"User not found"`)
 
 ---
@@ -230,6 +230,7 @@ All exceptions handled by [GlobalExceptionHandler.java](../../src/main/java/auth
 | `InvalidCredentialsException` (`extends AuthException`) | `401 Unauthorized` | `GlobalExceptionHandler.handleAuthException` |
 | `InvalidTokenException` (`extends AuthException`) | `401 Unauthorized` | `GlobalExceptionHandler.handleAuthException` |
 | `AccountInactiveException` (`extends AuthException`) | `403 Forbidden` | `GlobalExceptionHandler.handleAuthException` |
+| `TooManyRequestsException` (`extends AuthException`) | `429 Too Many Requests` | `GlobalExceptionHandler.handleAuthException` |
 | `ResourceNotFoundException` | `404 Not Found` | `GlobalExceptionHandler.handleResourceNotFound` |
 | `MethodArgumentNotValidException` | `400 Bad Request` | `GlobalExceptionHandler.handleValidationErrors` |
 | `ConstraintViolationException` | `400 Bad Request` | `GlobalExceptionHandler.handleConstraintViolation` |
@@ -237,7 +238,7 @@ All exceptions handled by [GlobalExceptionHandler.java](../../src/main/java/auth
 | `ResponseStatusException` | Resolved status | `GlobalExceptionHandler.handleResponseStatus` |
 | `Exception` (catch-all) | `500 Internal Server Error` | `GlobalExceptionHandler.handleGenericException` (generic message; details logged server-side) |
 
-> **Note:** Missing or invalid Bearer tokens on `/v1/auth/me` and `/v1/auth/logout` fail inside Spring Security's filter chain before reaching `GlobalExceptionHandler`, returning Spring Security's default `401` response with a `WWW-Authenticate: Bearer` header.
+> **Filter-chain errors:** Missing, expired, revoked, or invalid Bearer tokens on `/v1/auth/me` and `/v1/auth/logout` are handled by `RestAuthenticationEntryPoint` (`401` + `WWW-Authenticate: Bearer`) and insufficient permissions by `RestAccessDeniedHandler` (`403`). Rate-limit rejections on `POST /v1/auth/login`, `/register`, and `/refresh` are handled by `AuthRateLimitFilter` (`429` + `Retry-After`). All three return the exact same `ErrorResponse` JSON format.
 
 ## Related Documentation
 - [authentication-flows.md](./authentication-flows.md) — sequence diagrams for all 5 endpoints

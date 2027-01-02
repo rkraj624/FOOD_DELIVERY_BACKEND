@@ -19,8 +19,12 @@ import payments.microservice.repository.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class PaymentService {
@@ -30,14 +34,22 @@ public class PaymentService {
     private final PaymentWebhookEventRepository webhooks;
     private final OutboxEventRepository outbox;
     private final PaymentGateway gateway;
+    private final ObjectMapper objectMapper;
 
     public PaymentService(PaymentRepository payments, RefundRepository refunds, PaymentWebhookEventRepository webhooks,
                           OutboxEventRepository outbox, PaymentGateway gateway) {
+        this(payments, refunds, webhooks, outbox, gateway, new ObjectMapper());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PaymentService(PaymentRepository payments, RefundRepository refunds, PaymentWebhookEventRepository webhooks,
+                          OutboxEventRepository outbox, PaymentGateway gateway, ObjectMapper objectMapper) {
         this.payments = payments;
         this.refunds = refunds;
         this.webhooks = webhooks;
         this.outbox = outbox;
         this.gateway = gateway;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -182,10 +194,21 @@ public class PaymentService {
     }
 
     private void addEvent(String eventType, Payment payment) {
-        String payload = "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"" + eventType
-                + "\",\"version\":1,\"occurredAt\":\"" + Instant.now() + "\",\"paymentId\":\"" + payment.getId()
-                + "\",\"orderId\":\"" + payment.getOrderId() + "\",\"status\":\"" + payment.getStatus() + "\"}";
-        outbox.save(new OutboxEvent(eventType, payment.getId(), payload));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("eventId", UUID.randomUUID().toString());
+        body.put("eventType", eventType);
+        body.put("version", 1);
+        body.put("occurredAt", Instant.now().toString());
+        body.put("paymentId", payment.getId().toString());
+        body.put("orderId", payment.getOrderId().toString());
+        body.put("userId", payment.getUserId().toString());
+        body.put("status", payment.getStatus().name());
+        try {
+            String payload = objectMapper.writeValueAsString(body);
+            outbox.save(new OutboxEvent(eventType, payment.getId(), payload));
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Failed to serialize payment outbox event", ex);
+        }
     }
 
     private void retryPendingRefund(Payment payment, Refund refund) {

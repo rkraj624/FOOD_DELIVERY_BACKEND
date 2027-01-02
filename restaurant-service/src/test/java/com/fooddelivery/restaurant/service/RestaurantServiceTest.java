@@ -128,11 +128,11 @@ class RestaurantServiceTest {
 
 	@Test
 	void acceptsOrderThroughOrderService() {
-		OrderResponse order = order(OrderStatus.ACCEPTED);
+		OrderResponse order = order(OrderStatus.RESTAURANT_ACCEPTED);
 		when(restaurantRepository.findByIdAndDeletedAtIsNull(restaurantId)).thenReturn(Optional.of(restaurant));
 		when(orderServiceClient.acceptOrder(restaurantId, orderId)).thenReturn(order);
 
-		assertEquals(OrderStatus.ACCEPTED, restaurantService.acceptOrder(restaurantId, orderId).status());
+		assertEquals(OrderStatus.RESTAURANT_ACCEPTED, restaurantService.acceptOrder(restaurantId, orderId).status());
 	}
 
 	@Test
@@ -148,10 +148,26 @@ class RestaurantServiceTest {
 	@Test
 	void rejectsInvalidOrderTransitionResult() {
 		when(restaurantRepository.findByIdAndDeletedAtIsNull(restaurantId)).thenReturn(Optional.of(restaurant));
-		when(orderServiceClient.acceptOrder(restaurantId, orderId)).thenReturn(order(OrderStatus.PLACED));
+		when(orderServiceClient.acceptOrder(restaurantId, orderId)).thenReturn(order(OrderStatus.CONFIRMED));
 
 		assertThrows(InvalidOrderTransitionException.class,
 				() -> restaurantService.acceptOrder(restaurantId, orderId));
+	}
+
+	@Test
+	void returnsOwnershipMetadataForExistingAndMissingRestaurant() {
+		when(restaurantRepository.findByIdAndDeletedAtIsNull(restaurantId)).thenReturn(Optional.of(restaurant));
+		var found = restaurantService.getOwnership(restaurantId);
+		assertEquals(restaurantId, found.restaurantId());
+		assertEquals(restaurant.getOwnerId(), found.ownerId());
+		assertEquals(true, found.exists());
+
+		UUID missingId = UUID.randomUUID();
+		when(restaurantRepository.findByIdAndDeletedAtIsNull(missingId)).thenReturn(Optional.empty());
+		var missing = restaurantService.getOwnership(missingId);
+		assertEquals(missingId, missing.restaurantId());
+		assertEquals(null, missing.ownerId());
+		assertEquals(false, missing.exists());
 	}
 
 	private RestaurantRequest request(String email) {

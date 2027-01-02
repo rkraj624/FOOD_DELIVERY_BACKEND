@@ -1,0 +1,70 @@
+server:
+  port: ${SERVER_PORT:8087}
+  shutdown: graceful
+
+spring:
+  application:
+    name: cart-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/food_delivery_cart?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: ${CART_CACHE_ENABLED:false}
+
+app:
+  security:
+    jwt:
+      jwk-set-uri: ${AUTH_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:classpath:keys/public.pem}
+      issuer: ${JWT_ISSUER:food-delivery-auth}
+      audience: ${JWT_AUDIENCE:food-delivery-api}
+      user-id-claim: ${JWT_USER_ID_CLAIM:userId}
+      roles-claim: ${JWT_ROLES_CLAIM:roles}
+  menu-service:
+    base-url: ${MENU_SERVICE_BASE_URL:http://localhost:8086}
+    lookup-path: ${MENU_SERVICE_LOOKUP_PATH:/internal/items/lookup}
+    connect-timeout-ms: ${MENU_SERVICE_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${MENU_SERVICE_READ_TIMEOUT_MS:3000}
+  cart:
+    max-item-quantity: ${CART_MAX_ITEM_QUANTITY:20}
+    cache:
+      enabled: ${CART_CACHE_ENABLED:false}
+      ttl-hours: ${CART_CACHE_TTL_HOURS:24}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

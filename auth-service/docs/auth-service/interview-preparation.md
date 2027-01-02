@@ -21,7 +21,7 @@ If asked *"Walk me through what happens step by step when a user logs in"*:
 5. **Only after** the password matches, it checks `user.getStatus() != UserStatus.ACTIVE` and throws `AccountInactiveException` (`403`) if `INACTIVE` or `BLOCKED`.
 6. `refreshTokenService.createRefreshToken(user)` generates a 32-byte `SecureRandom` Base64URL token, stores only its SHA-256 hex digest in `refresh_tokens` with a 7-day expiry and `revoked = false`, and returns the raw token.
 7. `userRoleRepository.findByUserIdWithRole(user.getId())` fetches all roles in one query (`JOIN FETCH ur.role`).
-8. `jwtService.generateToken(user.getId(), user.getEmail(), roles)` signs an RS256 JWT (`iss`, `sub`, `email`, `roles` as strings, `iat`, `exp = iat + 900s`) using `NimbusJwtEncoder` and the RSA private key.
+8. `jwtService.generateToken(user.getId(), user.getEmail(), roles)` signs an RS256 JWT (`iss`, `jti`, `sub`, `userId`, `email`, `roles` as strings, `iat`, `exp = iat + 900s`) using `NimbusJwtEncoder` and the RSA private key.
 9. Returns `200 OK` with `AuthResponse` (`accessToken`, `refreshToken`, `tokenType: "Bearer"`, `expiresIn: 900`, `roles`).
 
 ---
@@ -56,7 +56,7 @@ Because Spring rolls back unchecked exceptions by default, **both** `RefreshToke
 - **HS256 (symmetric):** Same secret signs and verifies. Every service that verifies tokens must hold the signing secret — if any one service is compromised, an attacker can mint `ADMIN` tokens.
 - **RS256 (asymmetric — used here):** Only AuthService holds `private.pem` to *sign*. Every verifier only needs `public.pem` to *verify locally* with zero network call back to AuthService. Even if a verifier leaks its public key, nobody can forge tokens.
 - **Follow-up — how would you rotate RSA keys with zero downtime?**  
-  Add a `kid` (Key ID) header to JWTs in `JwtService`, expose active public keys via a JWKS endpoint (`/.well-known/jwks.json`), start signing with the new key while keeping the old public key published until the 15-minute max access-token TTL passes, then remove the old key. *(Note: `kid` and JWKS are recommended improvements not yet implemented in this repo.)*
+  Set a `kid` (Key ID) header on JWTs and expose active public keys via `GET /.well-known/jwks.json` (both are already implemented in `JwtService` and `JwksController` for the active key). To rotate with zero downtime, add support for serving the previous public key until the 15-minute access-token TTL passes, then remove it.
 
 ---
 
@@ -67,7 +67,7 @@ Because Spring rolls back unchecked exceptions by default, **both** `RefreshToke
 | **Authentication (AuthN)** | *Who are you?* | Verifying email + BCrypt password on `/login`; verifying RS256 JWT signature & `exp` on `/me` and `/logout` via `NimbusJwtDecoder` |
 | **Authorization (AuthZ)** | *What are you allowed to do?* | Extracting the `"roles"` claim into `GrantedAuthority` (`ROLE_CUSTOMER`, `ROLE_ADMIN`, etc.) via `JwtConfig.jwtAuthenticationConverter()`; enforcing route access in `SecurityConfig` |
 
-> **Honest implementation detail:** Currently `SecurityConfig` enforces `.anyRequest().authenticated()` (AuthN), and `jwtAuthenticationConverter` is already wired to produce `ROLE_*` authorities — role-specific `hasRole(...)` / `@PreAuthorize` rules are ready to be added as role-restricted endpoints are built.
+> **Honest implementation detail:** `SecurityConfig` enables `@EnableMethodSecurity` and explicitly protects `/v1/auth/admin/**` with `.hasRole("ADMIN")`, while `jwtAuthenticationConverter` maps `"roles"` claims into `ROLE_*` authorities. All other non-public routes require `.authenticated()`.
 
 ---
 
@@ -84,13 +84,13 @@ Because Spring rolls back unchecked exceptions by default, **both** `RefreshToke
 
 | Scenario | How to Answer (Grounded in AuthService) |
 |---|---|
-| **User logs out, but someone still has their access token** | Refresh token is revoked immediately so no new access tokens can be minted. The old access token remains valid for at most 15 minutes. If instant revocation is required, add a short-TTL Redis blocklist (`jti`) or a `tokenVersion` check. |
+| **User logs out, but someone still has their access token** | Both the refresh token **and** the access token's `jti` are revoked immediately (`AccessTokenRevocationService` + `JwtConfig.jwtDecoder`), returning `401` right away. Defaults to in-memory for local dev; switch `auth.access-token.revocation.store: redis` for multi-instance / cross-service revocation. |
 | **User is blocked (`UserStatus.BLOCKED`) while logged in** | Next `/login` or `/refresh` immediately throws `AccountInactiveException` (`403`). Their current access token expires within 15 minutes. For immediate cutoff on critical actions, also revoke all refresh tokens when blocking the user (`refreshTokenService.revokeAllUserTokens(userId)`). |
 | **Database is breached** | Passwords are BCrypt-hashed (salted, slow); refresh tokens are SHA-256 hashes (unusable as raw tokens); UUIDs prevent ID enumeration. *Improvement:* keep `private.pem` outside the repo/DB in a secrets manager. |
 | **Client retries a timed-out `/refresh` request** | With strict reuse detection, the retry looks like a replay of the just-revoked token and logs the user out of all devices. *Improvement:* handle client-side refresh single-flight locking, or add a tiny server-side grace window (e.g., 5–10 seconds) for idempotent retry handling. |
-| **Brute-force password stuffing on `/login`** | Currently mitigated only partially by BCrypt slowness and generic `401` messages. *Recommended production addition:* rate limiting per IP + email (API Gateway / Bucket4j / Redis) and progressive backoff or temporary account lockout. |
+| **Brute-force password stuffing on `/login`** | Mitigated by `AuthRateLimitFilter` (per-IP fixed window, `429` + `Retry-After`), `LoginAttemptService` (locks after 5 consecutive failures for 15 minutes), BCrypt slowness, and generic `401` messages. *For multi-instance:* back both stores with Redis and guard `X-Forwarded-For` behind a trusted proxy/gateway. |
 | **`p6spy` accidentally left on in production** | `p6spy` logs inline SQL values including emails, password hashes, and token hashes. Must be restricted to a `dev` Spring profile (`application-dev.yml`), with `ddl-auto: validate` in production. |
-| **Spring Security `401` JSON inconsistency** | Filter-chain failures (missing/bad JWT) bypass `@RestControllerAdvice`. Register custom `AuthenticationEntryPoint` and `AccessDeniedHandler` beans in `SecurityConfig` to emit the same `ErrorResponse` JSON format. |
+| **Spring Security `401`/`403` JSON consistency** | Handled by `RestAuthenticationEntryPoint` (`401` + `WWW-Authenticate: Bearer`) and `RestAccessDeniedHandler` (`403`) via `SecurityErrorResponseWriter`, matching `GlobalExceptionHandler`'s `ErrorResponse` JSON format. |
 
 ## Related Documentation
 - [README.md](./README.md) — project overview and tech stack

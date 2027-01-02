@@ -66,6 +66,21 @@ public class Restaurant {
 	@Column(precision = 10, scale = 7)
 	private BigDecimal longitude;
 
+	@Column(length = 500)
+	private String cuisines;
+
+	@Column(precision = 2, scale = 1)
+	private BigDecimal rating = BigDecimal.ZERO;
+
+	@Column(name = "avg_delivery_time_minutes")
+	private Integer avgDeliveryTimeMinutes = 30;
+
+	@Column(name = "price_range", length = 20)
+	private String priceRange;
+
+	@Column(name = "image_url", length = 500)
+	private String imageUrl;
+
 	@Column(nullable = false)
 	private LocalTime openingTime;
 

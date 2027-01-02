@@ -7,6 +7,8 @@ import auth.service.exceptions.AccountInactiveException;
 import auth.service.exceptions.InvalidTokenException;
 import auth.service.repository.RefreshTokenRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +29,23 @@ import java.util.UUID;
 @Service
 public class RefreshTokenService {
 
-    private static final Duration REFRESH_TOKEN_EXPIRY = Duration.ofDays(7);
     private static final int TOKEN_BYTE_LENGTH = 32;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final RefreshTokenRepository refreshTokenRepository;
+    private final Duration refreshTokenExpiry;
 
     public RefreshTokenService(RefreshTokenRepository refreshTokenRepository) {
+        this(refreshTokenRepository, 7L);
+    }
+
+    @Autowired
+    public RefreshTokenService(
+            RefreshTokenRepository refreshTokenRepository,
+            @Value("${auth.refresh-token.expiry-days:7}") long expiryDays
+    ) {
         this.refreshTokenRepository = refreshTokenRepository;
+        this.refreshTokenExpiry = Duration.ofDays(expiryDays > 0 ? expiryDays : 7L);
     }
 
     public record RotatedToken(User user, String newRawToken) {
@@ -47,7 +58,7 @@ public class RefreshTokenService {
         RefreshToken refreshToken = RefreshToken.builder()
                 .user(user)
                 .tokenHash(hashToken(rawToken))
-                .expiryDate(Date.from(Instant.now().plus(REFRESH_TOKEN_EXPIRY)))
+                .expiryDate(Date.from(Instant.now().plus(refreshTokenExpiry)))
                 .revoked(false)
                 .build();
 
@@ -124,13 +135,19 @@ public class RefreshTokenService {
     }
 
     @Transactional
-    public void revokeByRawToken(String rawToken) {
+    public void revokeByRawToken(String rawToken, UUID expectedUserId) {
         if (rawToken == null || rawToken.isBlank()) {
             return;
         }
 
         String tokenHash = hashToken(rawToken);
-        refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(this::revokeToken);
+        refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
+            if (expectedUserId != null && !token.getUser().getId().equals(expectedUserId)) {
+                log.warn("Ignoring logout revocation for refresh token owned by another user.");
+                return;
+            }
+            revokeToken(token);
+        });
     }
 
     @Transactional
@@ -140,15 +157,16 @@ public class RefreshTokenService {
 
     @Scheduled(cron = "${auth.refresh-token.cleanup-cron:0 0 3 * * *}")
     @Transactional
-    public int cleanupExpiredAndRevokedTokens() {
-        int deleted = refreshTokenRepository.deleteExpiredOrRevoked(Date.from(Instant.now()));
+    public int cleanupExpiredTokens() {
+        // Keep revoked tokens until expiryDate so reuse detection works for the full token lifetime.
+        int deleted = refreshTokenRepository.deleteExpired(Date.from(Instant.now()));
         if (deleted > 0) {
-            log.info("Cleaned up {} expired or revoked refresh token(s).", deleted);
+            log.info("Cleaned up {} expired refresh token(s).", deleted);
         }
         return deleted;
     }
 
-    public String hashToken(String rawToken) {
+    String hashToken(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));

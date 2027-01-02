@@ -12,8 +12,8 @@ A compact JWT consists of three Base64URL-encoded segments separated by dots (`.
 
 | Part | Produced By | Actual Contents in AuthService |
 |---|---|---|
-| **Header** | `JwsHeader.with(SignatureAlgorithm.RS256).build()` | `{"alg": "RS256"}` (plus `"typ": "JWT"` if added by encoder) |
-| **Payload (Claims)** | `JwtClaimsSet.builder()...build()` | `iss`, `iat`, `exp`, `sub`, `email`, `roles` |
+| **Header** | `JwsHeader.with(SignatureAlgorithm.RS256).keyId(rsaKeyProperties.keyId()).build()` | `{"alg": "RS256", "kid": "auth-key-1"}` |
+| **Payload (Claims)** | `JwtClaimsSet.builder()...build()` | `iss`, `aud`, `jti`, `iat`, `exp`, `sub`, `userId`, `email`, `roles` |
 | **Signature** | `NimbusJwtEncoder` with `RSAPrivateKey` | RSASSA-PKCS1-v1_5 signature using SHA-256 over `base64url(header).base64url(payload)` |
 
 ### Example Decoded Payload
@@ -21,7 +21,10 @@ A compact JWT consists of three Base64URL-encoded segments separated by dots (`.
 ```json
 {
   "iss": "food-delivery-auth",
+  "aud": ["food-delivery-api"],
+  "jti": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
   "sub": "550e8400-e29b-41d4-a716-446655440000",
+  "userId": "550e8400-e29b-41d4-a716-446655440000",
   "email": "alice@example.com",
   "roles": ["CUSTOMER"],
   "iat": 1735588000,
@@ -35,8 +38,11 @@ Every claim below is set explicitly in [JwtService.java](../../src/main/java/aut
 
 | Claim | Source | Type | Purpose |
 |---|---|---|---|
-| `iss` | Hardcoded `"food-delivery-auth"` | `String` | Identifies the token issuer |
-| `sub` | `userId.toString()` | `String` (UUID) | Subject — uniquely identifies the user; parsed back into `UUID` in `AuthService.getCurrentUser` |
+| `iss` | `auth.jwt.issuer` (default `"food-delivery-auth"`) | `String` | Identifies the token issuer (enforced by `JwtValidators.createDefaultWithIssuer`) |
+| `aud` | `auth.jwt.audiences` (default `["food-delivery-api"]`) | `String[]` | Identifies intended recipient services (enforced by `JwtConfig.audienceValidator`) |
+| `jti` | `UUID.randomUUID().toString()` | `String` (UUID) | Unique token ID used by `AccessTokenRevocationService` for instant revocation on logout |
+| `sub` | `userId.toString()` | `String` (UUID) | Subject — RFC 7519 standard claim identifying the user |
+| `userId` | `userId.toString()` | `String` (UUID) | Explicit user ID claim so downstream services do not confuse `jti` (token ID) with the user ID; `JwtClaims.extractUserId` reads `userId` first and falls back to `sub` |
 | `email` | `user.getEmail()` | `String` | User's normalized email address for convenience |
 | `roles` | `Collection<String>` (from `UserRoleRepository.findByUserIdWithRole`) | `String[]` | Role names (e.g., `["CUSTOMER"]`); **must be strings**, not `Role` entities |
 | `iat` | `Instant.now()` | Epoch seconds | When the token was issued |
@@ -103,10 +109,39 @@ public JwtEncoder jwtEncoder(RsaKeyProperties properties) {
 }
 
 @Bean
-public JwtDecoder jwtDecoder(RsaKeyProperties properties) {
-    return NimbusJwtDecoder
-            .withPublicKey(properties.publicKey())
+public JwtDecoder jwtDecoder(
+        JWKSet jwkSet,
+        JwtProperties jwtProperties,
+        AccessTokenRevocationService revocationService
+) {
+    NimbusJwtDecoder decoder = NimbusJwtDecoder
+            .withJwkSource(new ImmutableJWKSet<>(jwkSet.toPublicJWKSet()))
             .build();
+
+    OAuth2TokenValidator<Jwt> defaultValidator = new DelegatingOAuth2TokenValidator<>(
+            new JwtTimestampValidator(Duration.ZERO),
+            new JwtIssuerValidator(jwtProperties.issuer())
+    );
+    OAuth2TokenValidator<Jwt> audienceValidator = audienceValidator(jwtProperties.audiences());
+    OAuth2TokenValidator<Jwt> revocationValidator = jwt -> {
+        String jti = jwt.getId();
+        if (jti == null || jti.isBlank()) {
+            return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Access token is missing jti claim", null)
+            );
+        }
+        if (revocationService.isRevoked(jti)) {
+            return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Access token has been revoked", null)
+            );
+        }
+        return OAuth2TokenValidatorResult.success();
+    };
+
+    decoder.setJwtValidator(
+            new DelegatingOAuth2TokenValidator<>(defaultValidator, audienceValidator, revocationValidator)
+    );
+    return decoder;
 }
 ```
 
@@ -141,7 +176,7 @@ public JwtAuthenticationConverter jwtAuthenticationConverter() {
 - Example: `"roles": ["CUSTOMER"]` becomes `SimpleGrantedAuthority("ROLE_CUSTOMER")`.
 - This enables standard Spring Security expressions such as `hasRole("ADMIN")` or `hasAnyRole("CUSTOMER", "RESTAURANT_OWNER")`.
 
-> **Current implementation note:** `SecurityConfig` currently protects non-public endpoints with `.anyRequest().authenticated()` and does **not** yet declare role-specific `hasRole(...)` rules or `@EnableMethodSecurity` / `@PreAuthorize` annotations. The authority converter is already wired so role checks can be enforced immediately as role-restricted endpoints are added.
+> **Current implementation note:** `SecurityConfig` enables `@EnableMethodSecurity` (supporting `@PreAuthorize("hasRole(...)")`) and explicitly protects `/v1/auth/admin/**` with `.hasRole("ADMIN")`. All other non-public routes require `.authenticated()`.
 
 ## 7. Spring Security Configuration
 
@@ -152,8 +187,11 @@ In [SecurityConfig.java](../../src/main/java/auth/service/config/SecurityConfig.
 | CSRF | `.csrf(AbstractHttpConfigurer::disable)` | Stateless Bearer-token API; no session cookies |
 | Sessions | `SessionCreationPolicy.STATELESS` | Spring Security neither creates nor reads `HttpSession` |
 | Public routes | `/v1/auth/register`, `/v1/auth/login`, `/v1/auth/refresh`, `/swagger-ui/**`, `/v3/api-docs/**` | Accessible without a Bearer token |
+| Role-based route | `.requestMatchers("/v1/auth/admin/**").hasRole("ADMIN")` + `@EnableMethodSecurity` | Enables URL and method-level RBAC |
 | Protected routes | `.anyRequest().authenticated()` | Covers `/v1/auth/me` and `/v1/auth/logout` |
-| JWT Resource Server | `.oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` | Installs `BearerTokenAuthenticationFilter` with `jwtAuthenticationConverter` |
+| Rate-limiting filter | `.addFilterBefore(authRateLimitFilter, BearerTokenAuthenticationFilter.class)` | Throttles `POST /login`, `/register`, `/refresh` |
+| Error handlers | `RestAuthenticationEntryPoint` (`401`) & `RestAccessDeniedHandler` (`403`) | Returns consistent `ErrorResponse` JSON |
+| JWT Resource Server | `.oauth2ResourceServer(oauth2 -> oauth2.jwt(...))` | Installs `BearerTokenAuthenticationFilter` with issuer + `jti` revocation check |
 
 ## 8. Why Other Services Can Validate JWT Locally
 
@@ -170,14 +208,12 @@ With asymmetric **RS256**:
 | Missing `Authorization: Bearer ...` header on `/me` or `/logout` | `BearerTokenAuthenticationFilter` | `401 Unauthorized` |
 | Expired JWT (`exp < now`) | `NimbusJwtDecoder` | `401 Unauthorized` |
 | Payload modified (e.g., `roles` edited to `["ADMIN"]`) | `NimbusJwtDecoder` signature check | `401 Unauthorized` |
-| Non-UUID `sub` claim in a valid signed JWT | `AuthService.getCurrentUser` | `InvalidTokenException` → `401 Unauthorized` |
+| Missing or non-UUID `userId`/`sub` claim in a valid signed JWT | `JwtClaims.extractUserId` (called by `AuthService.getCurrentUser`) | `InvalidTokenException` → `401 Unauthorized` |
 
 ## Recommended Improvements (Not Currently Implemented)
-- **Externalize `private.pem`:** Load the private key from a secrets manager / environment variable / mounted secret rather than committing it under `src/main/resources/keys/`.
-- **Add a `kid` (Key ID) header** in `JwtService` and expose a public **JWKS endpoint** (`/.well-known/jwks.json`) to support zero-downtime RSA key rotation.
-- **Explicit issuer validation:** Configure `JwtValidators.createDefaultWithIssuer("food-delivery-auth")` on `JwtDecoder` to explicitly reject tokens from other issuers.
-- **Custom JSON security handlers:** Register custom `AuthenticationEntryPoint` and `AccessDeniedHandler` in `SecurityConfig` so filter-chain `401`/`403` responses return the same `ErrorResponse` JSON format as `GlobalExceptionHandler`.
-- **Add `aud` (audience) claim** if tokens should be restricted to specific resource servers.
+- **Production key hygiene:** Default `application.yml` already requires `RSA_PUBLIC_KEY` and `RSA_PRIVATE_KEY` env vars; remove dev `src/main/resources/keys/private.pem` from Git history if ever committed and rotate to fresh production keys.
+- **Enable Redis stores in production:** Set `REVOCATION_STORE=redis` and `RATE_LIMIT_STORE=redis` (plus `REDIS_HOST`/`REDIS_PORT`) when running multiple instances.
+- **Grace-window rotation:** `rsa.previous-keys` is supported in `JWKSet` and `JwtDecoder` so old and new public keys can overlap during key rotation.
 
 ## Related Documentation
 - [authentication-flows.md](./authentication-flows.md) — JWT generation and validation sequence diagrams

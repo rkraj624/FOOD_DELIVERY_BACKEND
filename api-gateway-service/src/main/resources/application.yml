@@ -1,0 +1,82 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: api-gateway-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 10s
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: auth
+              uri: ${AUTH_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/v1/auth/**,/.well-known/jwks.json
+            - id: users
+              uri: ${USERS_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/v1/users/**
+            # Most-specific restaurant routes MUST appear before /v1/restaurants/**
+            - id: search
+              uri: ${SEARCH_SERVICE_URL:http://localhost:8088}
+              predicates:
+                - Path=/v1/restaurants/nearby,/v1/restaurants/search,/v1/search/**
+            - id: menu
+              uri: ${MENU_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/v1/restaurants/*/menus/**,/v1/restaurants/*/menus,/v1/menus/**,/v1/categories/**,/v1/items/**
+            - id: restaurants
+              uri: ${RESTAURANT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/v1/restaurants/**
+            - id: carts
+              uri: ${CART_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/v1/carts/**
+            - id: orders
+              uri: ${ORDER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/v1/orders/**
+              filters:
+                - PrefixPath=/api
+            - id: payments
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/v1/payments/**
+            - id: delivery
+              uri: ${DELIVERY_SERVICE_URL:http://localhost:8089}
+              predicates:
+                - Path=/v1/drivers/**,/v1/delivery/**
+            - id: notifications
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8090}
+              predicates:
+                - Path=/v1/notifications/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+gateway:
+  rate-limit:
+    requests-per-minute: ${GATEWAY_RATE_LIMIT_PER_MINUTE:100}
+  cors:
+    allowed-origins: ${GATEWAY_CORS_ORIGINS:http://localhost:3000}
+  security:
+    jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8085/.well-known/jwks.json}
+    public-key-location: ${JWT_PUBLIC_KEY_LOCATION:}
+    issuer: ${JWT_ISSUER:food-delivery-auth}
+    audience: ${JWT_AUDIENCE:food-delivery-api}

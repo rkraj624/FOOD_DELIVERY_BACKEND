@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,13 +34,13 @@ class RefreshTokenServiceTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
-    @InjectMocks
     private RefreshTokenService refreshTokenService;
 
     private User activeUser;
 
     @BeforeEach
     void setUp() {
+        refreshTokenService = new RefreshTokenService(refreshTokenRepository);
         activeUser = User.builder()
                 .id(UUID.randomUUID())
                 .username("Alice")
@@ -207,8 +206,8 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    void revokeByRawToken_revokesWhenFoundAndIgnoresBlankOrMissing() {
-        refreshTokenService.revokeByRawToken("  ");
+    void revokeByRawToken_revokesOnlyWhenOwnedByExpectedUserAndIgnoresBlankOrMismatch() {
+        refreshTokenService.revokeByRawToken("  ", activeUser.getId());
         verifyNoInteractions(refreshTokenRepository);
 
         String raw = "logout-token";
@@ -221,19 +220,25 @@ class RefreshTokenServiceTest {
                 .build();
 
         when(refreshTokenRepository.findByTokenHash(hash)).thenReturn(Optional.of(stored));
-        refreshTokenService.revokeByRawToken(raw);
+
+        // Different user must NOT be able to revoke activeUser's refresh token
+        refreshTokenService.revokeByRawToken(raw, UUID.randomUUID());
+        assertThat(stored.getRevoked()).isFalse();
+        verify(refreshTokenRepository, never()).save(any(RefreshToken.class));
+
+        refreshTokenService.revokeByRawToken(raw, activeUser.getId());
 
         assertThat(stored.getRevoked()).isTrue();
         verify(refreshTokenRepository).save(stored);
     }
 
     @Test
-    void cleanupExpiredAndRevokedTokens_deletesOldRows() {
-        when(refreshTokenRepository.deleteExpiredOrRevoked(any(Date.class))).thenReturn(5);
+    void cleanupExpiredTokens_deletesOnlyExpiredRows() {
+        when(refreshTokenRepository.deleteExpired(any(Date.class))).thenReturn(5);
 
-        int deleted = refreshTokenService.cleanupExpiredAndRevokedTokens();
+        int deleted = refreshTokenService.cleanupExpiredTokens();
 
         assertThat(deleted).isEqualTo(5);
-        verify(refreshTokenRepository).deleteExpiredOrRevoked(any(Date.class));
+        verify(refreshTokenRepository).deleteExpired(any(Date.class));
     }
 }

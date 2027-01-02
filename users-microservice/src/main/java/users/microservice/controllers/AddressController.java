@@ -50,7 +50,7 @@ public class AddressController {
             @PathVariable UUID userId,
             @Valid @RequestBody AddressRequest request) {
         AddressResponse created = addressService.create(userId, request);
-        return ResponseEntity.created(URI.create("/v1/users/me/addresses/" + created.id()))
+        return ResponseEntity.created(URI.create("/v1/users/" + userId + "/addresses/" + created.id()))
                 .body(ApiResponse.success(created));
     }
 

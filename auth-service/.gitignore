@@ -34,3 +34,4 @@ build/
 
 # keys
 /src/main/resources/keys/
+/local-keys/

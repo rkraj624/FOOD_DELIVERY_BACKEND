@@ -1,0 +1,15 @@
+# Production profile — activate with: --spring.profiles.active=prod
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+auth:
+  access-token:
+    revocation:
+      store: ${REVOCATION_STORE:redis}
+  rate-limit:
+    store: ${RATE_LIMIT_STORE:redis}
+logging:
+  level:
+    p6spy: "OFF"

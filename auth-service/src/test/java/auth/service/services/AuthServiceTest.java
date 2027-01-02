@@ -14,16 +14,20 @@ import auth.service.exceptions.AccountInactiveException;
 import auth.service.exceptions.InvalidCredentialsException;
 import auth.service.exceptions.InvalidTokenException;
 import auth.service.exceptions.ResourceNotFoundException;
+import auth.service.exceptions.TooManyRequestsException;
 import auth.service.exceptions.UserAlreadyExistsException;
 import auth.service.repository.RoleRepository;
 import auth.service.repository.UserRepository;
 import auth.service.repository.UserRoleRepository;
+import auth.service.security.AccessTokenRevocationService;
+import auth.service.security.LoginAttemptService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -51,6 +55,10 @@ class AuthServiceTest {
     private UserRoleRepository userRoleRepository;
     @Mock
     private RefreshTokenService refreshTokenService;
+    @Mock
+    private AccessTokenRevocationService accessTokenRevocationService;
+    @Mock
+    private LoginAttemptService loginAttemptService;
     @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
@@ -149,20 +157,53 @@ class AuthServiceTest {
     }
 
     @Test
+    void register_translatesDataIntegrityViolationToConflict() {
+        RegisterRequest request = RegisterRequest.builder()
+                .name("Alice")
+                .email("alice@example.com")
+                .password("secret123")
+                .build();
+
+        when(userRepository.existsByEmail("alice@example.com")).thenReturn(false);
+        when(roleRepository.findByName("CUSTOMER")).thenReturn(Optional.of(customerRole));
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenThrow(new DataIntegrityViolationException("duplicate"));
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOf(UserAlreadyExistsException.class)
+                .hasMessageNotContaining("alice@example.com");
+    }
+
+    @Test
     void login_throwsInvalidCredentialsForWrongPasswordOrMissingUser() {
         LoginRequest request = LoginRequest.builder()
                 .email("alice@example.com")
                 .password("wrong")
                 .build();
 
+        when(loginAttemptService.reserveAttempt("alice@example.com")).thenReturn(0L);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(InvalidCredentialsException.class);
+        verify(passwordEncoder).matches(eq("wrong"), any(String.class));
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(activeUser));
         when(passwordEncoder.matches("wrong", "encoded-password")).thenReturn(false);
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void login_throwsTooManyRequestsWhenAccountLocked() {
+        LoginRequest request = LoginRequest.builder()
+                .email("alice@example.com")
+                .password("secret123")
+                .build();
+
+        when(loginAttemptService.reserveAttempt("alice@example.com")).thenReturn(60L);
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(TooManyRequestsException.class);
     }
 
     @Test
@@ -201,14 +242,23 @@ class AuthServiceTest {
     }
 
     @Test
-    void logout_delegatesToRefreshTokenService() {
+    void logout_revokesBothAccessTokenJtiAndRefreshToken() {
+        Instant expiresAt = Instant.now().plusSeconds(900);
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .jti("jti-123")
+                .subject(activeUser.getId().toString())
+                .issuedAt(Instant.now())
+                .expiresAt(expiresAt)
+                .build();
         RefreshTokenRequest request = RefreshTokenRequest.builder()
                 .refreshToken("some-refresh")
                 .build();
 
-        authService.logout(request);
+        authService.logout(jwt, request);
 
-        verify(refreshTokenService).revokeByRawToken("some-refresh");
+        verify(accessTokenRevocationService).revoke("jti-123", expiresAt);
+        verify(refreshTokenService).revokeByRawToken("some-refresh", activeUser.getId());
     }
 
     @Test
@@ -255,5 +305,16 @@ class AuthServiceTest {
         when(userRepository.findById(unknownId)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> authService.getCurrentUser(validJwt))
                 .isInstanceOf(ResourceNotFoundException.class);
+
+        activeUser.setStatus(UserStatus.BLOCKED);
+        Jwt blockedJwt = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .subject(activeUser.getId().toString())
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .build();
+        when(userRepository.findById(activeUser.getId())).thenReturn(Optional.of(activeUser));
+        assertThatThrownBy(() -> authService.getCurrentUser(blockedJwt))
+                .isInstanceOf(AccountInactiveException.class);
     }
 }

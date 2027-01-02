@@ -10,11 +10,16 @@ import auth.service.exceptions.AccountInactiveException;
 import auth.service.exceptions.InvalidCredentialsException;
 import auth.service.exceptions.InvalidTokenException;
 import auth.service.exceptions.ResourceNotFoundException;
+import auth.service.exceptions.TooManyRequestsException;
 import auth.service.exceptions.UserAlreadyExistsException;
 import auth.service.repository.RoleRepository;
 import auth.service.repository.UserRepository;
 import auth.service.repository.UserRoleRepository;
-import jakarta.validation.Valid;
+import auth.service.security.AccessTokenRevocationService;
+import auth.service.security.JwtClaims;
+import auth.service.security.LoginAttemptService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -27,10 +32,15 @@ import java.util.stream.Collectors;
 
 @Service
 public class AuthService {
+    // Used to equalize login latency when no user matches the submitted email.
+    private static final String DUMMY_PASSWORD_HASH = new BCryptPasswordEncoder().encode("timing-equalization-dummy");
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final RefreshTokenService refreshTokenService;
+    private final AccessTokenRevocationService accessTokenRevocationService;
+    private final LoginAttemptService loginAttemptService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -39,6 +49,8 @@ public class AuthService {
             RoleRepository roleRepository,
             UserRoleRepository userRoleRepository,
             RefreshTokenService refreshTokenService,
+            AccessTokenRevocationService accessTokenRevocationService,
+            LoginAttemptService loginAttemptService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService
     ) {
@@ -46,16 +58,18 @@ public class AuthService {
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.refreshTokenService = refreshTokenService;
+        this.accessTokenRevocationService = accessTokenRevocationService;
+        this.loginAttemptService = loginAttemptService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
 
     @Transactional
-    public UserResponse register(@Valid RegisterRequest request) {
+    public UserResponse register(RegisterRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(email)) {
-            throw new UserAlreadyExistsException("User already exists with email: " + email);
+            throw new UserAlreadyExistsException("An account with this email already exists");
         }
 
         Role customerRole = roleRepository.findByName(RoleName.CUSTOMER.name())
@@ -68,7 +82,12 @@ public class AuthService {
                 .status(UserStatus.ACTIVE)
                 .build();
 
-        User savedUser = userRepository.save(user);
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new UserAlreadyExistsException("An account with this email already exists");
+        }
 
         UserRole userRole = UserRole.builder()
                 .id(new UserRole.UserRoleId(savedUser.getId(), customerRole.getId()))
@@ -87,13 +106,24 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse login(@Valid LoginRequest request) {
+    public AuthResponse login(LoginRequest request) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+        long remainingLockSeconds = loginAttemptService.reserveAttempt(email);
+        if (remainingLockSeconds > 0) {
+            throw new TooManyRequestsException(
+                    "Account temporarily locked due to too many failed login attempts",
+                    remainingLockSeconds
+            );
+        }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        User user = userRepository.findByEmail(email)
+                .orElse(null);
+        String encodedPassword = user != null ? user.getPassword() : DUMMY_PASSWORD_HASH;
+        boolean matches = passwordEncoder.matches(request.getPassword(), encodedPassword);
+
+        if (user == null || !matches) {
+            loginAttemptService.finalizeFailure(email);
             throw new InvalidCredentialsException("Invalid email or password");
         }
 
@@ -103,35 +133,37 @@ public class AuthService {
             );
         }
 
+        loginAttemptService.recordSuccess(email);
         return issueAuthResponse(user);
     }
 
     @Transactional(noRollbackFor = InvalidTokenException.class)
-    public AuthResponse refresh(@Valid RefreshTokenRequest request) {
+    public AuthResponse refresh(RefreshTokenRequest request) {
         RefreshTokenService.RotatedToken rotated = refreshTokenService.rotateRefreshToken(request.getRefreshToken());
         return issueAuthResponse(rotated.user(), rotated.newRawToken());
     }
 
     @Transactional
-    public void logout(@Valid RefreshTokenRequest request) {
-        refreshTokenService.revokeByRawToken(request.getRefreshToken());
+    public void logout(Jwt jwt, RefreshTokenRequest request) {
+        UUID userId = jwt != null ? JwtClaims.extractUserId(jwt) : null;
+        refreshTokenService.revokeByRawToken(request.getRefreshToken(), userId);
+        if (jwt != null && jwt.getId() != null) {
+            accessTokenRevocationService.revoke(jwt.getId(), jwt.getExpiresAt());
+        }
     }
 
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(Jwt jwt) {
-        if (jwt == null || jwt.getSubject() == null) {
-            throw new InvalidTokenException("Invalid authentication token");
-        }
-
-        UUID userId;
-        try {
-            userId = UUID.fromString(jwt.getSubject());
-        } catch (IllegalArgumentException ex) {
-            throw new InvalidTokenException("Invalid authentication token");
-        }
+        UUID userId = JwtClaims.extractUserId(jwt);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new AccountInactiveException(
+                    "User account is " + user.getStatus().name().toLowerCase(Locale.ROOT)
+            );
+        }
 
         Set<String> roles = getUserRoleNames(user.getId());
 

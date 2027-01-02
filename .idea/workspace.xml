@@ -5,6 +5,54 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="32d42c21-7ea8-442a-a882-4f52e645fd33" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/api-gateway-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/api-gateway-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/api-gateway-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/api-gateway-service/src/test/java/api/gateway/service/ApiGatewayServiceApplicationTests.java" beforeDir="false" afterPath="$PROJECT_DIR$/api-gateway-service/src/test/java/api/gateway/service/ApiGatewayServiceApplicationTests.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/api-reference.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/api-reference.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/architecture.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/architecture.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/authentication-flows.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/authentication-flows.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/interview-preparation.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/interview-preparation.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/jwt-security.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/jwt-security.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/docs/auth-service/security-decisions.md" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/docs/auth-service/security-decisions.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/JwtConfig.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/JwtConfig.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/RsaKeyProperties.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/RsaKeyProperties.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/SecurityConfig.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/config/SecurityConfig.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/controllers/AuthController.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/controllers/AuthController.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/AuthResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/AuthResponse.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/LoginRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/LoginRequest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/RefreshTokenRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/RefreshTokenRequest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/RegisterRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/dto/RegisterRequest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/exceptions/GlobalExceptionHandler.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/exceptions/GlobalExceptionHandler.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/repository/RefreshTokenRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/repository/RefreshTokenRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/AuthService.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/AuthService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/JwtService.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/JwtService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/RefreshTokenService.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/auth/service/services/RefreshTokenService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/resources/application.yml" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/resources/application.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/main/resources/logback-spring.xml" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/resources/logback-spring.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/test/java/auth/service/services/AuthServiceTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/test/java/auth/service/services/AuthServiceTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auth-service/src/test/java/auth/service/services/RefreshTokenServiceTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/test/java/auth/service/services/RefreshTokenServiceTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cart-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/cart-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cart-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/cart-service/src/test/java/cart/service/CartServiceApplicationTests.java" beforeDir="false" afterPath="$PROJECT_DIR$/cart-service/src/test/java/cart/service/CartServiceApplicationTests.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/delivery-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/delivery-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/delivery-service/src/main/java/delivery/service/DeliveryServiceApplication.java" beforeDir="false" afterPath="$PROJECT_DIR$/delivery-service/src/main/java/delivery/service/DeliveryServiceApplication.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/delivery-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/delivery-service/src/test/java/delivery/service/DeliveryServiceApplicationTests.java" beforeDir="false" afterPath="$PROJECT_DIR$/delivery-service/src/test/java/delivery/service/DeliveryServiceApplicationTests.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/menu-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/menu-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/menu-service/src/main/java/meun/service/MenuServiceApplication.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/menu-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/menu-service/src/test/java/meun/service/MenuServiceApplicationTests.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/notification-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/notification-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/notification-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/notification-service/src/test/java/notification/service/NotificationServiceApplicationTests.java" beforeDir="false" afterPath="$PROJECT_DIR$/notification-service/src/test/java/notification/service/NotificationServiceApplicationTests.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/order-microservice/Dockerfile" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/Dockerfile" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/order-microservice/k8s/order-service.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/k8s/order-service.yaml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/order-microservice/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/pom.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/OrderMicroserviceApplication.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/OrderMicroserviceApplication.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/controllers/OrderController.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/controllers/OrderController.java" afterDir="false" />
@@ -12,6 +60,24 @@
       <change beforePath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/services/OrderService.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/src/main/java/order/microservice/services/OrderService.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/order-microservice/src/main/resources/application.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-microservice/src/main/resources/application.properties" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/order-microservice/src/test/java/order/microservice/OrderMicroserviceApplicationTests.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/payment-microservice/Dockerfile" beforeDir="false" afterPath="$PROJECT_DIR$/payment-microservice/Dockerfile" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/payment-microservice/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/payment-microservice/docker-compose.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/payment-microservice/src/main/java/payments/microservice/service/PaymentService.java" beforeDir="false" afterPath="$PROJECT_DIR$/payment-microservice/src/main/java/payments/microservice/service/PaymentService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/payment-microservice/src/main/resources/application.properties" beforeDir="false" afterPath="$PROJECT_DIR$/payment-microservice/src/main/resources/application.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/Dockerfile" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/Dockerfile" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/client/RestOrderServiceClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/client/RestOrderServiceClient.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/dto/OrderResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/dto/OrderResponse.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/entity/Restaurant.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/entity/Restaurant.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/enums/OrderStatus.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/enums/OrderStatus.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/service/RestaurantService.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/java/com/fooddelivery/restaurant/service/RestaurantService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/main/resources/application.yml" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/main/resources/application.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/restaurant-service/src/test/java/com/fooddelivery/restaurant/service/RestaurantServiceTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/restaurant-service/src/test/java/com/fooddelivery/restaurant/service/RestaurantServiceTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/search-service/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/search-service/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/search-service/src/main/resources/application.properties" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/search-service/src/test/java/search/service/SearchServiceApplicationTests.java" beforeDir="false" afterPath="$PROJECT_DIR$/search-service/src/test/java/search/service/SearchServiceApplicationTests.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/users-microservice/src/main/java/users/microservice/controllers/AddressController.java" beforeDir="false" afterPath="$PROJECT_DIR$/users-microservice/src/main/java/users/microservice/controllers/AddressController.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/users-microservice/src/main/resources/application.properties" beforeDir="false" afterPath="$PROJECT_DIR$/users-microservice/src/main/resources/application.properties" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -32,6 +98,9 @@
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="HighlightingSettingsPerFile">
+    <setting file="jar://$MAVEN_REPOSITORY$/org/springframework/spring-web/7.1.1/spring-web-7.1.1-sources.jar!/org/springframework/http/CacheControl.java" root0="SKIP_INSPECTION" />
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 6,
@@ -85,15 +154,28 @@
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
     "Spring Boot.AuthServiceApplication.executor": "Debug",
     "codeWithMe.voiceChat.enabledByDefault": "false",
     "copilot.chat.legacySessionMetadata.migrated": "true",
+    "full.screen.before.presentation.mode": "true",
+    "git-widget-placeholder": "auth-service",
     "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "/Users/rkraj/Desktop/FOOD_DELIVERY_BACKEND/auth-service",
+    "last_opened_file_path": "/Users/rkraj/Desktop/FOOD_DELIVERY_BACKEND",
+    "node.js.detected.package.jshint": "true",
+    "node.js.selected.package.jshint": "",
     "nodejs_package_manager_path": "npm",
-    "settings.editor.selected.configurable": "MavenSettings"
+    "settings.editor.selected.configurable": "preferences.lookFeel"
   }
 }]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$" />
+      <recent name="$PROJECT_DIR$/delivery-service/src/main/resources" />
+      <recent name="$PROJECT_DIR$/cart-service/src/main/resources" />
+      <recent name="$PROJECT_DIR$/menu-service/src/main/resources" />
+    </key>
+  </component>
   <component name="RunAnythingCache">
     <option name="myCommands">
       <command value="mvn clean compile" />

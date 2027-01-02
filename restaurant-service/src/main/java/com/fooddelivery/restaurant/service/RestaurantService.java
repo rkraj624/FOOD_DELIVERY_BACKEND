@@ -2,6 +2,7 @@ package com.fooddelivery.restaurant.service;
 
 import com.fooddelivery.restaurant.client.OrderServiceClient;
 import com.fooddelivery.restaurant.dto.OrderResponse;
+import com.fooddelivery.restaurant.dto.RestaurantOwnershipResponse;
 import com.fooddelivery.restaurant.dto.RestaurantRequest;
 import com.fooddelivery.restaurant.dto.RestaurantResponse;
 import com.fooddelivery.restaurant.entity.Restaurant;
@@ -90,9 +91,16 @@ public class RestaurantService {
 	}
 
 	@Transactional(readOnly = true)
+	public RestaurantOwnershipResponse getOwnership(UUID id) {
+		return restaurantRepository.findByIdAndDeletedAtIsNull(id)
+				.map(restaurant -> new RestaurantOwnershipResponse(restaurant.getId(), restaurant.getOwnerId(), true))
+				.orElseGet(() -> new RestaurantOwnershipResponse(id, null, false));
+	}
+
+	@Transactional(readOnly = true)
 	public OrderResponse acceptOrder(UUID restaurantId, UUID orderId) {
 		requireActiveRestaurant(restaurantId);
-		return requireStatus(orderId, orderServiceClient.acceptOrder(restaurantId, orderId), OrderStatus.ACCEPTED);
+		return requireStatus(orderId, orderServiceClient.acceptOrder(restaurantId, orderId), OrderStatus.RESTAURANT_ACCEPTED);
 	}
 
 	@Transactional(readOnly = true)
@@ -104,7 +112,7 @@ public class RestaurantService {
 	@Transactional(readOnly = true)
 	public OrderResponse markPreparing(UUID restaurantId, UUID orderId) {
 		requireActiveRestaurant(restaurantId);
-		return requireStatus(orderId, orderServiceClient.markPreparing(restaurantId, orderId), OrderStatus.PREPARING);
+		return requireStatus(orderId, orderServiceClient.markPreparing(restaurantId, orderId), OrderStatus.FOOD_PREPARING);
 	}
 
 	@Transactional(readOnly = true)
